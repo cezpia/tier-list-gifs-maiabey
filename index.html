@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Tier list GIFs</title>
+<style>
+  :root {
+    --bg: #15171c;
+    --panel: #1f2229;
+    --panel-2: #272b34;
+    --line: #353b47;
+    --text: #f2f4f8;
+    --muted: #a3acbb;
+    --accent: #7aa2ff;
+    --focus: #ffd166;
+    --tier-s: #ff7f7f;
+    --tier-a: #ffb86b;
+    --tier-b: #ffe17a;
+    --tier-c: #a6e687;
+    --tier-d: #7fb8ff;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body { min-height: 100vh; padding-bottom: 110px; }
+  body.is-dragging { user-select: none; -webkit-user-select: none; }
+
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .visually-hidden {
+    position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  [hidden] { display: none !important; }
+
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 16px clamp(12px, 3vw, 32px);
+  }
+  h1 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.7rem); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  button {
+    font: inherit; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    min-height: 44px; min-width: 44px; padding: 8px 14px; cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:hover { border-color: var(--accent); }
+
+  .hint {
+    color: var(--muted); font-size: 0.95rem; line-height: 1.4;
+    margin: 0 clamp(12px, 3vw, 32px) 12px;
+  }
+
+  main { padding: 0 clamp(8px, 2vw, 24px); }
+
+  /* ---------- Tiers ---------- */
+  .tier {
+    display: flex; align-items: stretch;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; margin-bottom: 8px; min-height: 100px;
+  }
+  .tier-label {
+    flex: 0 0 clamp(96px, 16vw, 150px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 8px; text-align: center;
+    font-weight: 800; font-size: clamp(0.95rem, 2vw, 1.15rem); line-height: 1.2; color: #15171c;
+    overflow-wrap: anywhere; hyphens: auto;
+  }
+  .tier-s .tier-label { background: var(--tier-s); }
+  .tier-a .tier-label { background: var(--tier-a); }
+  .tier-b .tier-label { background: var(--tier-b); }
+  .tier-c .tier-label { background: var(--tier-c); }
+  .tier-d .tier-label { background: var(--tier-d); }
+
+  .zone {
+    flex: 1; min-width: 0;
+    display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px;
+    padding: 8px; min-height: 84px;
+  }
+  .zone.over {
+    outline: 2px dashed var(--accent); outline-offset: -6px;
+    background: rgba(122, 162, 255, 0.08);
+  }
+
+  /* ---------- Pool ---------- */
+  .pool-section { margin-top: 20px; }
+  .pool-section h2 {
+    font-size: 1.05rem; margin: 0 0 8px; padding: 0 4px; color: var(--muted); font-weight: 600;
+  }
+  .pool {
+    background: var(--panel-2); border: 1px dashed var(--line); border-radius: 12px;
+    min-height: 140px; padding: 10px;
+  }
+  .empty-msg { color: var(--muted); margin: 8px; font-size: 0.95rem; }
+
+  /* ---------- Cards (GIFs) ---------- */
+  .card {
+    position: relative;
+    width: clamp(88px, 16vw, 170px);
+    aspect-ratio: 1 / 1;
+    border-radius: 10px; overflow: hidden;
+    background: #000; border: 2px solid transparent;
+    cursor: grab;
+    touch-action: none;                 /* permet le glisser au doigt */
+    -webkit-touch-callout: none;        /* pas de menu "enregistrer l'image" à l'appui long */
+    -webkit-user-select: none; user-select: none;
+  }
+  .card:hover { border-color: var(--line); }
+  .card.selected { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus); }
+  .card.placeholder { opacity: 0.35; }
+
+  /* Le GIF est affiché tel quel dans une <img> : il reste animé. */
+  .card img {
+    display: block; width: 100%; height: 100%;
+    object-fit: contain; pointer-events: none;
+    -webkit-user-drag: none; user-drag: none;
+  }
+  .card .name {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 3px 6px; font-size: 12px; line-height: 1.3;
+    background: rgba(0, 0, 0, 0.72);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  /* Copie qui suit le doigt / la souris pendant le glisser */
+  .ghost {
+    position: fixed; z-index: 1000; pointer-events: none;
+    transform: translate(-50%, -50%) rotate(-3deg) scale(1.06);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    border-color: var(--accent);
+  }
+
+  /* ---------- Barre d'action (sélection au tap / clavier) ---------- */
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: var(--panel); border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .bar-name {
+    flex-basis: 100%; text-align: center; font-size: 0.95rem; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .bar button { font-weight: 700; min-width: 52px; }
+  .bar .b-s { background: var(--tier-s); color: #15171c; border-color: transparent; }
+  .bar .b-a { background: var(--tier-a); color: #15171c; border-color: transparent; }
+  .bar .b-b { background: var(--tier-b); color: #15171c; border-color: transparent; }
+  .bar .b-c { background: var(--tier-c); color: #15171c; border-color: transparent; }
+  .bar .b-d { background: var(--tier-d); color: #15171c; border-color: transparent; }
+
+  /* ---------- Petits écrans ---------- */
+  @media (max-width: 560px) {
+    .tier-label { flex-basis: 84px; font-size: 0.8rem; padding: 6px; }
+    .zone { gap: 6px; padding: 6px; }
+    .card { width: clamp(78px, 26vw, 120px); }
+    .tools button { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Les GIFs restent animés (ce sont des contenus, pas des effets d'interface).
+       On réduit seulement les transitions de l'interface. */
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Tier list GIFs</h1>
+  <div class="tools">
+    <button id="reset" type="button">Tout remettre à trier</button>
+  </div>
+</header>
+
+<p class="hint">
+  <strong>Souris / doigt :</strong> glissez un GIF dans une tier. Sur téléphone, appuyez sur un GIF puis choisissez sa tier dans la barre du bas.<br>
+  <strong>Clavier :</strong> Tab pour aller sur un GIF, Entrée pour le sélectionner (ou <kbd>1</kbd> à <kbd>5</kbd> pour le ranger directement dans la catégorie correspondante, <kbd>P</kbd> pour le remettre à trier), flèches haut/bas pour changer de catégorie, flèches gauche/droite pour passer d'un GIF à l'autre.
+</p>
+
+<main>
+  <div id="board" aria-label="Tier list"></div>
+
+  <section class="pool-section" aria-labelledby="pool-title">
+    <h2 id="pool-title">À classer <span id="count"></span></h2>
+    <div id="pool" class="zone pool" data-zone="pool" role="group" aria-label="GIFs à classer"></div>
+  </section>
+</main>
+
+<div id="bar" class="bar" role="toolbar" aria-label="Déplacer le GIF sélectionné" hidden>
+  <span id="bar-name" class="bar-name"></span>
+  <button type="button" class="b-s" data-zone="s">Une œuvre d'art</button>
+  <button type="button" class="b-a" data-zone="a">Le chat en redemande</button>
+  <button type="button" class="b-b" data-zone="b">Un classique</button>
+  <button type="button" class="b-c" data-zone="c">Pourquoi pas après tout</button>
+  <button type="button" class="b-d" data-zone="d">C'est quoi ce truc ?</button>
+  <button type="button" data-zone="pool">À classer</button>
+  <button type="button" id="bar-cancel">Annuler</button>
+</div>
+
+<div id="live" class="visually-hidden" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     CONFIGURATION
+     ========================================================= */
+  const GIF_DIR_NAME = 'gifs-to-rank';
+  const GIF_DIR = GIF_DIR_NAME + '/';
+
+  // Liste de secours, utilisée seulement si le dossier ne peut pas être lu
+  // (ouverture directe du fichier sans serveur, hors ligne).
+  // Sur GitHub Pages et avec un serveur local, la liste est lue automatiquement.
+  const FALLBACK_GIFS = [
+    'gesefe.gif',
+    'fegegeg.gif',
+    'fese.gif',
+    'fire.gif'
+  ];
+
+  const TIERS = [
+    { id: 's', label: "Une œuvre d'art" },
+    { id: 'a', label: 'Le chat en redemande' },
+    { id: 'b', label: 'Un classique' },
+    { id: 'c', label: 'Pourquoi pas après tout' },
+    { id: 'd', label: "C'est quoi ce truc ?" }
+  ];
+  const POOL = 'pool';
+  const ZONES = [...TIERS.map(t => t.id), POOL];            // ordre visuel haut -> bas
+  const ZONE_LABEL = Object.fromEntries([...TIERS.map(t => [t.id, t.label]), [POOL, 'à classer']]);
+  const STORAGE_KEY = 'tier-list-gifs-v1';
+
+  /* =========================================================
+     ÉTAT
+     ========================================================= */
+  const items = [];            // { id, src, name }
+  const byId = new Map();      // id -> item
+  const cards = new Map();     // id -> élément DOM de la carte
+  const zoneEls = {};          // zone -> élément DOM
+  let placement = {};          // id -> zone
+  let selectedId = null;
+
+  const board = document.getElementById('board');
+  const pool = document.getElementById('pool');
+  const bar = document.getElementById('bar');
+  const barName = document.getElementById('bar-name');
+  const live = document.getElementById('live');
+  const count = document.getElementById('count');
+
+  /* =========================================================
+     UTILITAIRES
+     ========================================================= */
+  function nameFromFile(file) {
+    let n = file;
+    try { n = decodeURIComponent(file); } catch (_) {}
+    return n.replace(/\.gif$/i, '');
+  }
+
+  function announce(msg) {
+    live.textContent = '';
+    setTimeout(() => { live.textContent = msg; }, 20);
+  }
+
+  function loadSaved() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (_) { return {}; }
+  }
+
+  function save() {
+    const toSave = {};
+    for (const [id, zone] of Object.entries(placement)) toSave[id] = zone;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave)); } catch (_) {}
+  }
+
+  // Déduit le dépôt GitHub depuis l'adresse du site (ex. https://owner.github.io/repo/).
+  function repoFromLocation() {
+    const host = location.hostname;
+    if (!host.endsWith('.github.io')) return null;
+    const owner = host.slice(0, -'.github.io'.length);
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    // site de projet : /repo/ ; site utilisateur : /  ou  /index.html (dépôt owner.github.io)
+    const repo = seg && !seg.endsWith('.html') ? seg : host;
+    return { owner, repo };
+  }
+
+  function byName(a, b) {
+    return a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' });
+  }
+
+  // Liste les GIFs à chaque chargement de la page :
+  //  1. sur GitHub Pages : via l'API GitHub (dépôt public) ;
+  //  2. avec un serveur local (ex. python -m http.server) : listing du dossier ;
+  //  3. sinon (fichier ouvert directement, hors ligne) : liste de secours.
+  async function listGifs() {
+    const repo = repoFromLocation();
+    if (repo) {
+      try {
+        const url = `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/contents/${GIF_DIR_NAME}`;
+        const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            return data.filter(f => f.type === 'file' && /\.gif$/i.test(f.name)).map(f => f.name).sort(byName);
+          }
+        }
+      } catch (_) { /* on tente la suite */ }
+    }
+
+    try {
+      const res = await fetch(GIF_DIR, { cache: 'no-store' });
+      if (res.ok) {
+        const html = await res.text();
+        const found = [...html.matchAll(/href\s*=\s*["']([^"'?#]+\.gif)["']/gi)].map(m => {
+          let f = m[1];
+          try { f = decodeURIComponent(f); } catch (_) {}
+          return f.split('/').pop();
+        });
+        return [...new Set(found)].sort(byName);
+      }
+    } catch (_) { /* hors ligne / file:// */ }
+
+    console.warn('Impossible de lire le dossier : liste de secours utilisée.');
+    return FALLBACK_GIFS;
+  }
+
+  /* =========================================================
+     CONSTRUCTION DU DOM
+     ========================================================= */
+  function buildBoard() {
+    TIERS.forEach(t => {
+      const section = document.createElement('section');
+      section.className = 'tier tier-' + t.id;
+      section.setAttribute('aria-label', t.label);
+
+      const label = document.createElement('div');
+      label.className = 'tier-label';
+      label.textContent = t.label;
+      label.setAttribute('aria-hidden', 'true');
+
+      const zone = document.createElement('div');
+      zone.className = 'zone';
+      zone.dataset.zone = t.id;
+      zone.setAttribute('role', 'group');
+      zone.setAttribute('aria-label', t.label);
+
+      section.append(label, zone);
+      board.appendChild(section);
+      zoneEls[t.id] = zone;
+    });
+    zoneEls[POOL] = pool;
+  }
+
+  // Une carte = une <img> qui pointe directement vers le fichier GIF.
+  // Aucun canvas, aucune capture d'image : le GIF garde toutes ses frames.
+  function makeCard(item) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-pressed', 'false');
+    el.dataset.id = item.id;
+
+    const img = new Image();
+    img.src = item.src;
+    img.alt = item.name;
+    img.draggable = false;
+    img.decoding = 'async';
+    img.loading = 'lazy';
+
+    const cap = document.createElement('span');
+    cap.className = 'name';
+    cap.textContent = item.name;
+    cap.setAttribute('aria-hidden', 'true');
+
+    el.append(img, cap);
+    return el;
+  }
+
+  function updateLabel(id) {
+    const it = byId.get(id);
+    const el = cards.get(id);
+    if (!it || !el) return;
+    el.setAttribute('aria-label',
+      `${it.name}, ${ZONE_LABEL[placement[id]]}. ` +
+      `Entrée : sélectionner. 1 à 5 : ranger. P : remettre à trier. Flèches : changer de tier ou de GIF.`);
+  }
+
+  function place(id, zone, before = null) {
+    const el = cards.get(id);
+    const dest = zoneEls[zone];
+    if (!el || !dest) return;
+    placement[id] = zone;
+    dest.insertBefore(el, before && before.parentNode === dest ? before : null);
+    updateLabel(id);
+  }
+
+  function updateCount() {
+    const placed = items.filter(i => placement[i.id] !== POOL).length;
+    count.textContent = items.length ? `(${placed} / ${items.length} rangés)` : '';
+    let msg = pool.querySelector('.empty-msg');
+    if (!items.length) {
+      if (!msg) {
+        msg = document.createElement('p');
+        msg.className = 'empty-msg';
+        msg.textContent = 'Aucun GIF trouvé dans le dossier gifs-to-rank/. Ajoutez vos fichiers .gif dedans puis rechargez la page.';
+        pool.appendChild(msg);
+      }
+    } else if (msg) {
+      msg.remove();
+    }
+  }
+
+  /* =========================================================
+     ACTIONS
+     ========================================================= */
+  function move(id, zone, before = null, focusCard = true) {
+    const it = byId.get(id);
+    if (!it) return;
+    place(id, zone, before);
+    save();
+    updateCount();
+    if (focusCard) cards.get(id).focus({ preventScroll: false });
+    announce(`${it.name} : ${ZONE_LABEL[zone]}.`);
+  }
+
+  function select(id) {
+    if (selectedId) {
+      const prev = cards.get(selectedId);
+      if (prev) { prev.classList.remove('selected'); prev.setAttribute('aria-pressed', 'false'); }
+    }
+    selectedId = id;
+    if (id) {
+      const el = cards.get(id);
+      el.classList.add('selected');
+      el.setAttribute('aria-pressed', 'true');
+      barName.textContent = byId.get(id).name;
+      bar.hidden = false;
+      announce(`${byId.get(id).name} sélectionné. Choisissez une tier.`);
+    } else {
+      bar.hidden = true;
+    }
+  }
+
+  function toggleSelect(id) {
+    select(selectedId === id ? null : id);
+  }
+
+  /* =========================================================
+     CLAVIER
+     ========================================================= */
+  const KEY_TO_ZONE = { '1': 's', '2': 'a', '3': 'b', '4': 'c', '5': 'd', p: POOL, '0': POOL, backspace: POOL, delete: POOL };
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && selectedId) { select(null); return; }
+
+    const card = e.target.closest && e.target.closest('.card');
+    if (!card) return;
+    const id = card.dataset.id;
+    const key = e.key.toLowerCase();
+
+    if (key === 'enter' || key === ' ') {
+      e.preventDefault();
+      toggleSelect(id);
+      return;
+    }
+
+    if (KEY_TO_ZONE[key]) {
+      e.preventDefault();
+      move(id, KEY_TO_ZONE[key]);
+      if (selectedId === id) select(null);
+      return;
+    }
+
+    if (key === 'arrowup' || key === 'arrowdown') {
+      e.preventDefault();
+      const i = ZONES.indexOf(placement[id]);
+      const j = key === 'arrowup' ? i - 1 : i + 1;
+      if (j >= 0 && j < ZONES.length) move(id, ZONES[j]);
+      return;
+    }
+
+    if (key === 'arrowleft' || key === 'arrowright') {
+      e.preventDefault();
+      const all = [...document.querySelectorAll('.card')];
+      const idx = all.indexOf(card);
+      const next = all[idx + (key === 'arrowright' ? 1 : -1)];
+      if (next) next.focus();
+    }
+  });
+
+  // Bouton "dans la barre" (tap sur téléphone ou clic)
+  bar.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || !selectedId) return;
+    if (btn.id === 'bar-cancel') { select(null); return; }
+    if (btn.dataset.zone) {
+      const id = selectedId;
+      select(null);
+      move(id, btn.dataset.zone);
+    }
+  });
+
+  /* =========================================================
+     SOURIS / TACTILE : glisser-déposer avec Pointer Events
+     (fonctionne sur PC, tablette et téléphone)
+     ========================================================= */
+  const DRAG_THRESHOLD = 8; // px avant de considérer que c'est un glisser et non un tap
+  let drag = null;          // { id, card, pid, x, y, active, ghost, hover }
+
+  function zoneAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    const z = hit && hit.closest && hit.closest('[data-zone]');
+    return z && zoneEls[z.dataset.zone] ? z : null;
+  }
+
+  // Trouve où insérer la carte dans la zone, selon la position du doigt/souris.
+  function insertionPoint(zoneEl, x, y, dragId) {
+    const kids = [...zoneEl.children].filter(c => c.dataset.id !== dragId);
+    for (const c of kids) {
+      const r = c.getBoundingClientRect();
+      if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) return c;
+    }
+    return null;
+  }
+
+  function setHover(d, zoneEl) {
+    if (d.hover && d.hover !== zoneEl) d.hover.classList.remove('over');
+    if (zoneEl) zoneEl.classList.add('over');
+    d.hover = zoneEl;
+  }
+
+  function startDrag(e) {
+    drag.active = true;
+    const r = drag.card.getBoundingClientRect();
+    const ghost = drag.card.cloneNode(true);
+    ghost.classList.add('ghost');
+    ghost.removeAttribute('tabindex');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = r.width + 'px';
+    ghost.style.height = r.height + 'px';
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.card.classList.add('placeholder');
+    document.body.classList.add('is-dragging');
+    if (selectedId) select(null);
+  }
+
+  function moveGhost(e) {
+    drag.ghost.style.left = e.clientX + 'px';
+    drag.ghost.style.top = e.clientY + 'px';
+  }
+
+  function endDrag(e, d) {
+    const { id, ghost } = d;
+    const zoneEl = zoneAt(e.clientX, e.clientY);
+    if (ghost) ghost.remove();
+    d.card.classList.remove('placeholder');
+    document.body.classList.remove('is-dragging');
+    setHover(d, null);
+    if (zoneEl) {
+      const zone = zoneEl.dataset.zone;
+      const before = insertionPoint(zoneEl, e.clientX, e.clientY, id);
+      move(id, zone, before);
+    }
+  }
+
+  board.addEventListener('pointerdown', onPointerDown);
+  pool.addEventListener('pointerdown', onPointerDown);
+
+  function onPointerDown(e) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const card = e.target.closest('.card');
+    if (!card) return;
+    drag = { id: card.dataset.id, card, pid: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: null, hover: null };
+  }
+
+  window.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_THRESHOLD) return;
+      startDrag(e);
+    }
+    moveGhost(e);
+    setHover(drag, zoneAt(e.clientX, e.clientY));
+    e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const d = drag;
+    drag = null;
+    if (d.active) {
+      endDrag(e, d);
+    } else {
+      // simple tap / clic : sélectionne (ou désélectionne) le GIF
+      toggleSelect(d.id);
+      d.card.focus({ preventScroll: true });
+    }
+  });
+
+  window.addEventListener('pointercancel', () => {
+    if (!drag) return;
+    if (drag.ghost) drag.ghost.remove();
+    drag.card.classList.remove('placeholder');
+    document.body.classList.remove('is-dragging');
+    setHover(drag, null);
+    drag = null;
+  });
+
+  // Empêche le glisser natif du navigateur sur les images
+  document.addEventListener('dragstart', e => e.preventDefault());
+
+  /* =========================================================
+     AJOUT MANUEL ET RESET
+     ========================================================= */
+  document.getElementById('reset').addEventListener('click', () => {
+    if (!confirm('Remettre tous les GIFs dans « À classer » ?')) return;
+    select(null);
+    items.forEach(it => place(it.id, POOL));
+    placement = Object.fromEntries(items.map(it => [it.id, POOL]));
+    save();
+    updateCount();
+    announce('Tous les GIFs sont remis à classer.');
+  });
+
+  /* =========================================================
+     DÉMARRAGE
+     ========================================================= */
+  async function init() {
+    buildBoard();
+    const saved = loadSaved();
+    const files = await listGifs();
+
+    files.forEach(file => {
+      const id = 'f:' + file;
+      const item = { id, src: GIF_DIR + encodeURIComponent(file), name: nameFromFile(file) };
+      items.push(item);
+      byId.set(id, item);
+      cards.set(id, makeCard(item));
+    });
+
+    items.forEach(it => {
+      const z = saved[it.id];
+      place(it.id, ZONES.includes(z) ? z : POOL);
+    });
+    updateCount();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
