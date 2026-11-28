@@ -127,13 +127,6 @@
     object-fit: contain; pointer-events: none;
     -webkit-user-drag: none; user-drag: none;
   }
-  .card .name {
-    position: absolute; left: 0; right: 0; bottom: 0;
-    padding: 3px 6px; font-size: 12px; line-height: 1.3;
-    background: rgba(0, 0, 0, 0.72);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    pointer-events: none;
-  }
 
   /* Copie qui suit le doigt / la souris pendant le glisser */
   .ghost {
@@ -226,10 +219,36 @@
   // (ouverture directe du fichier sans serveur, hors ligne).
   // Sur GitHub Pages et avec un serveur local, la liste est lue automatiquement.
   const FALLBACK_GIFS = [
-    'gesefe.gif',
+    '20261031_232133.gif',
+    '28ab30c7-ffc2-4c1e-81bd-92ce4c7b7c00.gif',
+    'ae.gif',
+    'eesges.gif',
+    'efefFF.gif',
+    'euuuh.gif',
     'fegegeg.gif',
     'fese.gif',
-    'fire.gif'
+    'fire.gif',
+    'gesefe.gif',
+    'ghfjjt.gif',
+    'giphy.gif',
+    'giphyKOP.gif',
+    'hihi.gif',
+    'HCSNyhWtDCzkeYbjcE.gif',
+    'hrezsesf.gif',
+    'lmaaia.gif',
+    'maia.gif',
+    'maia 3.gif',
+    'maia 4.gif',
+    'maia 5.gif',
+    'maia 67.gif',
+    'maia2.gif',
+    'maiaaaa.gif',
+    'MaiaGrrr.gif',
+    'ntd.gif',
+    'scuba.gif',
+    'seggse.gif',
+    'sleep.gif',
+    'water.gif'
   ];
 
   const TIERS = [
@@ -380,12 +399,7 @@
     img.decoding = 'async';
     img.loading = 'lazy';
 
-    const cap = document.createElement('span');
-    cap.className = 'name';
-    cap.textContent = item.name;
-    cap.setAttribute('aria-hidden', 'true');
-
-    el.append(img, cap);
+    el.append(img);
     return el;
   }
 
