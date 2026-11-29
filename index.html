@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Tier list GIFs</title>
+<title>Tier list GIFs Maiabey</title>
 <style>
   :root {
     --bg: #15171c;
@@ -95,6 +95,9 @@
   }
 
   /* ---------- Pool ---------- */
+  .thanks {
+    text-align: left; margin: 20px 8px 0; font-size: 1.05rem; font-weight: 400; color: var(--text);
+  }
   .pool-section { margin-top: 20px; }
   .pool-section h2 {
     font-size: 1.05rem; margin: 0 0 8px; padding: 0 4px; color: var(--muted); font-weight: 600;
@@ -118,7 +121,9 @@
     -webkit-user-select: none; user-select: none;
   }
   .card:hover { border-color: var(--line); }
+  /* Un seul encadré jaune : celui du GIF sélectionné (le focus clavier suit la sélection). */
   .card.selected { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus); }
+  .card.selected:focus-visible { outline: none; }
   .card.placeholder { opacity: 0.35; }
 
   /* Le GIF est affiché tel quel dans une <img> : il reste animé. */
@@ -172,7 +177,7 @@
 <body>
 
 <header>
-  <h1>Tier list GIFs</h1>
+  <h1>Tier list GIFs Maiabey</h1>
   <div class="tools">
     <button id="reset" type="button">Tout remettre à trier</button>
   </div>
@@ -185,6 +190,8 @@
 
 <main>
   <div id="board" aria-label="Tier list"></div>
+
+  <p class="thanks">WWWWWWWW revo pour les GIFs</p>
 
   <section class="pool-section" aria-labelledby="pool-title">
     <h2 id="pool-title">À classer <span id="count"></span></h2>
@@ -205,6 +212,7 @@
 
 <div id="live" class="visually-hidden" aria-live="polite"></div>
 
+<script src="gifs.js"></script>
 <script>
 (() => {
   'use strict';
@@ -212,44 +220,8 @@
   /* =========================================================
      CONFIGURATION
      ========================================================= */
-  const GIF_DIR_NAME = 'gifs-to-rank';
-  const GIF_DIR = GIF_DIR_NAME + '/';
-
-  // Liste de secours, utilisée seulement si le dossier ne peut pas être lu
-  // (ouverture directe du fichier sans serveur, hors ligne).
-  // Sur GitHub Pages et avec un serveur local, la liste est lue automatiquement.
-  const FALLBACK_GIFS = [
-    '20261031_232133.gif',
-    '28ab30c7-ffc2-4c1e-81bd-92ce4c7b7c00.gif',
-    'ae.gif',
-    'eesges.gif',
-    'efefFF.gif',
-    'euuuh.gif',
-    'fegegeg.gif',
-    'fese.gif',
-    'fire.gif',
-    'gesefe.gif',
-    'ghfjjt.gif',
-    'giphy.gif',
-    'giphyKOP.gif',
-    'hihi.gif',
-    'HCSNyhWtDCzkeYbjcE.gif',
-    'hrezsesf.gif',
-    'lmaaia.gif',
-    'maia.gif',
-    'maia 3.gif',
-    'maia 4.gif',
-    'maia 5.gif',
-    'maia 67.gif',
-    'maia2.gif',
-    'maiaaaa.gif',
-    'MaiaGrrr.gif',
-    'ntd.gif',
-    'scuba.gif',
-    'seggse.gif',
-    'sleep.gif',
-    'water.gif'
-  ];
+  // Liste des GIFs : voir le fichier gifs.js (window.GIF_SOURCES).
+  const GIF_SOURCES = window.GIF_SOURCES || [];
 
   const TIERS = [
     { id: 's', label: "Une œuvre d'art" },
@@ -302,57 +274,6 @@
     const toSave = {};
     for (const [id, zone] of Object.entries(placement)) toSave[id] = zone;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave)); } catch (_) {}
-  }
-
-  // Déduit le dépôt GitHub depuis l'adresse du site (ex. https://owner.github.io/repo/).
-  function repoFromLocation() {
-    const host = location.hostname;
-    if (!host.endsWith('.github.io')) return null;
-    const owner = host.slice(0, -'.github.io'.length);
-    const seg = location.pathname.split('/').filter(Boolean)[0];
-    // site de projet : /repo/ ; site utilisateur : /  ou  /index.html (dépôt owner.github.io)
-    const repo = seg && !seg.endsWith('.html') ? seg : host;
-    return { owner, repo };
-  }
-
-  function byName(a, b) {
-    return a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' });
-  }
-
-  // Liste les GIFs à chaque chargement de la page :
-  //  1. sur GitHub Pages : via l'API GitHub (dépôt public) ;
-  //  2. avec un serveur local (ex. python -m http.server) : listing du dossier ;
-  //  3. sinon (fichier ouvert directement, hors ligne) : liste de secours.
-  async function listGifs() {
-    const repo = repoFromLocation();
-    if (repo) {
-      try {
-        const url = `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/contents/${GIF_DIR_NAME}`;
-        const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) {
-            return data.filter(f => f.type === 'file' && /\.gif$/i.test(f.name)).map(f => f.name).sort(byName);
-          }
-        }
-      } catch (_) { /* on tente la suite */ }
-    }
-
-    try {
-      const res = await fetch(GIF_DIR, { cache: 'no-store' });
-      if (res.ok) {
-        const html = await res.text();
-        const found = [...html.matchAll(/href\s*=\s*["']([^"'?#]+\.gif)["']/gi)].map(m => {
-          let f = m[1];
-          try { f = decodeURIComponent(f); } catch (_) {}
-          return f.split('/').pop();
-        });
-        return [...new Set(found)].sort(byName);
-      }
-    } catch (_) { /* hors ligne / file:// */ }
-
-    console.warn('Impossible de lire le dossier : liste de secours utilisée.');
-    return FALLBACK_GIFS;
   }
 
   /* =========================================================
@@ -429,7 +350,7 @@
       if (!msg) {
         msg = document.createElement('p');
         msg.className = 'empty-msg';
-        msg.textContent = 'Aucun GIF trouvé dans le dossier gifs-to-rank/. Ajoutez vos fichiers .gif dedans puis rechargez la page.';
+        msg.textContent = 'Aucun GIF à classer.';
         pool.appendChild(msg);
       }
     } else if (msg) {
@@ -460,7 +381,7 @@
       const el = cards.get(id);
       el.classList.add('selected');
       el.setAttribute('aria-pressed', 'true');
-      barName.textContent = byId.get(id).name;
+      barName.textContent = 'Ranger ce GIF dans :';
       bar.hidden = false;
       announce(`${byId.get(id).name} sélectionné. Choisissez une tier.`);
     } else {
@@ -511,7 +432,11 @@
       const all = [...document.querySelectorAll('.card')];
       const idx = all.indexOf(card);
       const next = all[idx + (key === 'arrowright' ? 1 : -1)];
-      if (next) next.focus();
+      if (next) {
+        next.focus();
+        // si un GIF est sélectionné, la sélection suit le focus : une seule carte mise en évidence
+        if (selectedId) select(next.dataset.id);
+      }
     }
   });
 
@@ -656,11 +581,9 @@
   async function init() {
     buildBoard();
     const saved = loadSaved();
-    const files = await listGifs();
-
-    files.forEach(file => {
-      const id = 'f:' + file;
-      const item = { id, src: GIF_DIR + encodeURIComponent(file), name: nameFromFile(file) };
+    GIF_SOURCES.forEach(src => {
+      const id = 'u:' + src;
+      const item = { id, src, name: nameFromFile(src.split('/').pop()) };
       items.push(item);
       byId.set(id, item);
       cards.set(id, makeCard(item));
