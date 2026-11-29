@@ -126,6 +126,15 @@
   .card.selected:focus-visible { outline: none; }
   .card.placeholder { opacity: 0.35; }
 
+  /* Numéro du GIF (position dans gifs.js), coin inférieur droit */
+  .card .num {
+    position: absolute; right: 6px; bottom: 6px;
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.75); color: #fff;
+    font-size: 13px; font-weight: 700; line-height: 1.4;
+    pointer-events: none;
+  }
+
   /* Le GIF est affiché tel quel dans une <img> : il reste animé. */
   .card img {
     display: block; width: 100%; height: 100%;
@@ -179,6 +188,7 @@
 <header>
   <h1>Tier list GIFs Maiabey</h1>
   <div class="tools">
+    <button id="share" type="button">Partager : télécharger le classement</button>
     <button id="reset" type="button">Tout remettre à trier</button>
   </div>
 </header>
@@ -320,7 +330,12 @@
     img.decoding = 'async';
     img.loading = 'lazy';
 
-    el.append(img);
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = '#' + item.num;
+    num.setAttribute('aria-hidden', 'true');
+
+    el.append(img, num);
     return el;
   }
 
@@ -581,9 +596,10 @@
   async function init() {
     buildBoard();
     const saved = loadSaved();
-    GIF_SOURCES.forEach(src => {
+    GIF_SOURCES.forEach((src, i) => {
       const id = 'u:' + src;
-      const item = { id, src, name: nameFromFile(src.split('/').pop()) };
+      // numéro = position dans le fichier gifs.js (1 pour le premier lien)
+      const item = { id, src, num: i + 1, name: nameFromFile(src.split('/').pop()) };
       items.push(item);
       byId.set(id, item);
       cards.set(id, makeCard(item));
@@ -595,6 +611,176 @@
     });
     updateCount();
   }
+
+  /* =========================================================
+     EXPORT : image PNG du classement.
+     Taille fixe, indépendante de l'écran. Chaque GIF est
+     représenté par sa dernière image (fixe, pas d'animation).
+     ========================================================= */
+  const EXPORT_NAME = 'ma_tier_list_de_gifs_de_maiabey.png';
+  const EXPORT_COLORS = { s: '#ff7f7f', a: '#ffb86b', b: '#ffe17a', c: '#a6e687', d: '#7fb8ff', pool: '#353b47' };
+  const FONT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+
+  function loadImage(src) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';   // nécessaire pour pouvoir exporter l'image
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function wrapLines(ctx, text, maxW) {
+    const lines = [];
+    let line = '';
+    for (const w of text.split(' ')) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width <= maxW || !line) line = test;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  // Dernière image d'un GIF (décodage de toutes les images, on prend la dernière).
+  // Si le navigateur ne sait pas décoder les GIFs animés, on prend la première image.
+  async function loadLastFrame(src) {
+    if (!('ImageDecoder' in window)) return loadImage(src);
+    try {
+      const res = await fetch(src, { mode: 'cors' });
+      if (!res.ok) return null;
+      const data = await res.arrayBuffer();
+      const decoder = new ImageDecoder({ data, type: 'image/gif' });
+      await decoder.tracks.ready;
+      const count = decoder.tracks.selectedTrack.frameCount;
+      const { image } = await decoder.decode({ frameIndex: Math.max(0, count - 1) });
+      decoder.close();
+      return image;   // VideoFrame, à fermer après dessin
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function drawContain(ctx, img, x, y, w, h) {
+    const iw = img.naturalWidth || img.displayWidth;
+    const ih = img.naturalHeight || img.displayHeight;
+    const r = Math.min(w / iw, h / ih);
+    const dw = iw * r, dh = ih * r;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+
+  async function exportImage() {
+    const btn = document.getElementById('share');
+    btn.disabled = true;
+    announce('Création de l’image du classement…');
+    try {
+      const W = 1600, PAD = 40, HEAD = 120, LABEL_W = 260, THUMB = 150, GAP = 12, MIN_ROW = 170;
+      const THUMBS_W = W - PAD * 2 - LABEL_W;
+      const perRow = Math.floor((THUMBS_W - GAP) / (THUMB + GAP));
+
+      const idsIn = zone => [...zone.children].filter(c => c.dataset.id).map(c => c.dataset.id);
+      const groups = TIERS.map(t => ({ label: t.label, color: EXPORT_COLORS[t.id], ids: idsIn(zoneEls[t.id]) }));
+      const poolIds = idsIn(pool);
+      if (poolIds.length) groups.push({ label: 'À classer', color: EXPORT_COLORS.pool, ids: poolIds, light: true });
+
+      const rowH = g => Math.max(MIN_ROW, Math.max(1, Math.ceil(g.ids.length / perRow)) * (THUMB + GAP) + GAP);
+      const H = HEAD + groups.reduce((s, g) => s + rowH(g) + GAP, 0) + PAD;
+
+      // dernière image de chaque GIF
+      const allIds = groups.flatMap(g => g.ids);
+      const frames = new Map();
+      await Promise.all(allIds.map(async id => frames.set(id, await loadLastFrame(byId.get(id).src))));
+      const failed = allIds.filter(id => !frames.get(id)).length;
+      if (allIds.length && failed === allIds.length) {
+        throw new Error('Aucun GIF chargé (restriction CORS de l’hébergeur ?)');
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#15171c';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = '#f2f4f8';
+      ctx.font = `800 56px ${FONT}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText('Tier list GIFs Maiabey', PAD, HEAD / 2);
+
+      let y = HEAD;
+      for (const g of groups) {
+        const h = rowH(g);
+
+        // étiquette de la catégorie
+        ctx.fillStyle = g.color;
+        ctx.fillRect(PAD, y, LABEL_W, h);
+        ctx.fillStyle = g.light ? '#f2f4f8' : '#15171c';
+        ctx.font = `800 30px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const lines = wrapLines(ctx, g.label, LABEL_W - 32);
+        const lh = 38;
+        const top = y + h / 2 - ((lines.length - 1) * lh) / 2;
+        lines.forEach((l, i) => ctx.fillText(l, PAD + LABEL_W / 2, top + i * lh));
+        ctx.textAlign = 'left';
+
+        // vignettes
+        ctx.fillStyle = '#1f2229';
+        ctx.fillRect(PAD + LABEL_W, y, THUMBS_W, h);
+        g.ids.forEach((id, i) => {
+          const x = PAD + LABEL_W + GAP + (i % perRow) * (THUMB + GAP);
+          const ty = y + GAP + Math.floor(i / perRow) * (THUMB + GAP);
+          ctx.fillStyle = '#000';
+          ctx.fillRect(x, ty, THUMB, THUMB);
+          const img = frames.get(id);
+          if (img) drawContain(ctx, img, x, ty, THUMB, THUMB);
+
+          // numéro dans le coin inférieur droit
+          const num = '#' + byId.get(id).num;
+          ctx.font = `800 22px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(num).width;
+          const bx = x + THUMB - tw - 22, by = ty + THUMB - 36;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw + 16, 28, 14);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(num, x + THUMB - 14, by + 14);
+        });
+        y += h + GAP;
+      }
+
+      // libère les images décodées (VideoFrame)
+      frames.forEach(f => { if (f && typeof f.close === 'function') f.close(); });
+
+      const blob = await new Promise((resolve, reject) => {
+        try {
+          canvas.toBlob(b => (b ? resolve(b) : reject(new Error('export vide'))), 'image/png');
+        } catch (err) { reject(err); }
+      });
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = EXPORT_NAME;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      announce(failed ? `Image téléchargée (${failed} GIF(s) non chargé(s)).` : 'Image du classement téléchargée.');
+    } catch (err) {
+      console.error(err);
+      alert("Impossible de créer l'image : les GIFs ne peuvent pas être exportés depuis cette page (restriction de l'hébergeur d'images).");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('share').addEventListener('click', exportImage);
 
   init();
 })();
